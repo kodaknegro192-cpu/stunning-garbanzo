@@ -1,49 +1,52 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>IP Tracker Server-Based</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-    <style>
-        #map { height: 600px; width: 80%; margin: 20px auto; border: 2px solid #333; }
-        h1 { text-align: center; }
-    </style>
-</head>
-<body>
+from flask import Flask, render_template, request, jsonify
+import requests
+from datetime import datetime
 
-<h1>Geolocație utilizatori - Server-Based</h1>
-<div id="map"></div>
+app = Flask(__name__)
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-    var map = L.map('map').setView([0, 0], 2);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+# Istoric accesări
+history = []
 
-    function addMarker(lat, lon, city, country, time) {
-        L.marker([lat, lon]).addTo(map)
-         .bindPopup(`<b>${time}</b><br>${city}, ${country}`)
-         .openPopup();
-    }
+# Route principal - homepage
+@app.route('/')
+def index():
+    return render_template('index.html')
 
-    // Obține locația curentă
-    fetch('/get_location')
-        .then(res => res.json())
-        .then(data => {
-            if(!data.error){
-                map.setView([data.lat, data.lon], 5);
-                addMarker(data.lat, data.lon, data.city, data.country, data.time);
-            }
-        });
+# Route pentru a obține locația curentă a utilizatorului
+@app.route('/get_location')
+def get_location():
+    user_ip = request.remote_addr
+    try:
+        r = requests.get(f"http://ip-api.com/json/{user_ip}")
+        data = r.json()
+        lat = data.get('lat', 0)
+        lon = data.get('lon', 0)
+        city = data.get('city', 'Unknown')
+        country = data.get('country', 'Unknown')
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # Salvează în istoric
+        history.append({
+            'lat': lat,
+            'lon': lon,
+            'city': city,
+            'country': country,
+            'time': timestamp
+        })
+        return jsonify({
+            'lat': lat,
+            'lon': lon,
+            'city': city,
+            'country': country,
+            'time': timestamp
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)})
 
-    // Încarcă istoric
-    fetch('/history')
-        .then(res => res.json())
-        .then(history => {
-            history.forEach(item => {
-                addMarker(item.lat, item.lon, item.city, item.country, item.time);
-            });
-        });
-</script>
+# Route pentru istoricul tuturor accesărilor
+@app.route('/history')
+def get_history():
+    return jsonify(history)
 
-</body>
-</html>
+# -------------- PORNIRE SERVER ----------------
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)
